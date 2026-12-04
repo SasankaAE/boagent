@@ -8,6 +8,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.account import (
+    budgets_csv,
+    delete_auth_user,
+    delete_local_account,
+    deletion_is_configured,
+    goals_csv,
+    transactions_csv,
+)
 from app.admin_plan import install_admin_route
 from app.auth import Identity, JwksCache, JwksFetcher, TokenError, fetch_confirmed_email, verify_access_token
 from app.budgets import delete_budget, list_budgets, upsert_budget
@@ -25,7 +33,7 @@ from app.ledger import (
     update_transaction,
 )
 from app.models import User
-from app.profile import apply_profile_patch, lock_state, profile_payload, provision_if_absent
+from app.profile import account_was_deleted, apply_profile_patch, lock_state, profile_payload, provision_if_absent
 from app.reports import category_lines, recommendation_fields
 from app.settings import Settings, get_settings, production_requested, require_admin_token
 
@@ -96,6 +104,8 @@ def require_identity(token: str = Depends(require_token)) -> Identity:
 
 def _load_user(identity: Identity, current: Settings) -> dict[str, object]:
     with user_session(identity.user_id) as session:
+        if account_was_deleted(session, identity.user_id):
+            raise ApiError(403, "account_deleted", "This account was deleted.")
         existing = session.get(User, identity.user_id)
     if existing is None:
         email = fetch_confirmed_email(identity.token, current, expected_user_id=identity.user_id)
@@ -138,6 +148,52 @@ def patch_me(body: ProfilePatch, identity: Identity = Depends(require_identity))
             savings_target_percent=body.savings_target_percent,
         )
         return profile_payload(user, currency_locked=lock_state(session))
+
+
+class DeleteAccountBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=1, max_length=320)
+
+
+@app.delete("/api/v1/me")
+def delete_me(body: DeleteAccountBody, identity: Identity = Depends(require_identity)) -> Response:
+    current = get_settings()
+    if not deletion_is_configured(current):
+        raise ApiError(503, "deletion_unavailable", "Account deletion is not available.")
+    with user_session(identity.user_id) as session:
+        delete_local_account(session, identity.user_id, body.email)
+    delete_auth_user(identity.user_id, current)
+    return Response(status_code=204)
+
+
+def _csv(filename: str, body: str) -> Response:
+    return Response(
+        content=body,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/v1/exports/transactions.csv")
+def export_transactions(identity: Identity = Depends(require_identity)) -> Response:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return _csv("transactions.csv", transactions_csv(session))
+
+
+@app.get("/api/v1/exports/budgets.csv")
+def export_budgets(identity: Identity = Depends(require_identity)) -> Response:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return _csv("budgets.csv", budgets_csv(session))
+
+
+@app.get("/api/v1/exports/goals.csv")
+def export_goals(identity: Identity = Depends(require_identity)) -> Response:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return _csv("goals.csv", goals_csv(session))
 
 
 class CategoryBody(BaseModel):

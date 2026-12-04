@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.errors import ApiError
-from app.models import Budget, Category, SavingsGoal, Transaction, User
+from app.models import Budget, Category, DeletedAccount, SavingsGoal, Transaction, User
 
 SEED_CATEGORIES: tuple[tuple[str, str, bool], ...] = (
     ("Salary", "income", False),
@@ -49,7 +49,13 @@ def lock_state(session: Session) -> bool:
     return currency_is_locked(transactions=transactions, budgets=budgets, goals=goals)
 
 
+def account_was_deleted(session: Session, user_id: UUID) -> bool:
+    return session.get(DeletedAccount, user_id) is not None
+
+
 def provision_if_absent(session: Session, user_id: UUID, email: str) -> User:
+    if account_was_deleted(session, user_id):
+        raise ApiError(403, "account_deleted", "This account was deleted.")
     existing = session.get(User, user_id)
     if existing is not None:
         return existing

@@ -73,6 +73,12 @@ class Budget(Base):
     amount_minor: Mapped[int] = mapped_column(BigInteger)
 
 
+class DeletedAccount(Base):
+    __tablename__ = "deleted_accounts"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+
+
 class SavingsGoal(Base):
     __tablename__ = "savings_goals"
 

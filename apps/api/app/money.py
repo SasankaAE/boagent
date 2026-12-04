@@ -51,6 +51,15 @@ def savings_rate_bps(balance_minor: int, income_minor: int) -> int:
     return trunc_div(balance_minor * 10_000, income_minor)
 
 
+def decimal_amount(amount_minor: int, currency: str) -> str:
+    """Format minor units as a decimal string. A negative amount keeps the minus."""
+    amount_minor = _require_int(amount_minor, "amount")
+    digits = scale(currency)
+    sign = "-" if amount_minor < 0 else ""
+    whole, fraction = divmod(abs(amount_minor), 10**digits)
+    return f"{sign}{whole}.{fraction:0{digits}d}"
+
+
 def format_amount(amount_minor: int, currency: str) -> str:
     """Format minor units as 'LKR 1,000.00'. A negative amount keeps the minus first."""
     amount_minor = _require_int(amount_minor, "amount")

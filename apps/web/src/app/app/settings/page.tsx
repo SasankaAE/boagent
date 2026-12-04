@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { readProfile, updateProfile, type Profile } from "@/lib/api";
+import { apiUrl, readProfile, updateProfile, type Profile } from "@/lib/api";
 import type { CurrencyCode } from "@/lib/currency";
 import { createBrowserSupabase } from "@/lib/supabase";
 
@@ -18,6 +18,7 @@ export default function SettingsPage() {
   const [currency, setCurrency] = useState<CurrencyCode>("USD");
   const [target, setTarget] = useState(20);
   const [message, setMessage] = useState("");
+  const [confirmEmail, setConfirmEmail] = useState("");
 
   useEffect(() => {
     void createBrowserSupabase().auth.getSession().then(async ({ data }) => {
@@ -62,6 +63,47 @@ export default function SettingsPage() {
     router.push("/login");
   }
 
+  async function download(path: string, filename: string) {
+    setMessage("");
+    const response = await fetch(apiUrl(path), { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) {
+      setMessage("Could not download the export.");
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function deleteAccount() {
+    if (!profile) {
+      return;
+    }
+    setMessage("");
+    const response = await fetch(apiUrl("/api/v1/me"), {
+      method: "DELETE",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email: confirmEmail }),
+    });
+    if (response.status === 204) {
+      await signOut();
+      return;
+    }
+    const payload: unknown = await response.json().catch(() => null);
+    const text =
+      typeof payload === "object" && payload !== null && "message" in payload
+        ? String(payload.message)
+        : "Could not delete the account.";
+    setMessage(text);
+  }
+
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-6">
       <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
@@ -94,6 +136,21 @@ export default function SettingsPage() {
         {message ? <p className="text-sm">{message}</p> : null}
         <Button type="submit">Save</Button>
       </form>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Export</h2>
+        <Button type="button" variant="outline" onClick={() => void download("/api/v1/exports/transactions.csv", "transactions.csv")}>Transactions CSV</Button>
+        <Button type="button" variant="outline" onClick={() => void download("/api/v1/exports/budgets.csv", "budgets.csv")}>Budgets CSV</Button>
+        <Button type="button" variant="outline" onClick={() => void download("/api/v1/exports/goals.csv", "goals.csv")}>Goals CSV</Button>
+      </section>
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Delete account</h2>
+        <p className="text-sm">Type your email to permanently delete this account. There is no payment to cancel.</p>
+        <label className="flex flex-col gap-1 text-sm">
+          Email confirmation
+          <input className="h-9 rounded-lg border px-3" type="email" value={confirmEmail} onChange={(event) => setConfirmEmail(event.target.value)} autoComplete="off" />
+        </label>
+        <Button type="button" variant="outline" onClick={() => void deleteAccount()}>Delete account</Button>
+      </section>
       <p className="text-sm">
         <Link className="underline" href="/privacy">Privacy policy</Link>
         {" · "}

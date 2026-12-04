@@ -28,6 +28,20 @@ export function profileRequest(path: string, token: string, body?: unknown): Req
   });
 }
 
+export class ApiRequestError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(`${code}: ${message}`);
+    this.name = "ApiRequestError";
+    this.code = code;
+  }
+}
+
+export function isAccountDeleted(error: unknown): boolean {
+  return error instanceof ApiRequestError && error.code === "account_deleted";
+}
+
 export async function readProfile(token: string): Promise<Profile> {
   const response = await fetch(profileRequest("/api/v1/me", token));
   return parseProfile(response);
@@ -49,7 +63,7 @@ async function parseProfile(response: Response): Promise<Profile> {
       typeof payload === "object" && payload !== null && "message" in payload
         ? String(payload.message)
         : "Request failed.";
-    throw new Error(`${code}: ${message}`);
+    throw new ApiRequestError(code, message);
   }
   return payload as Profile;
 }
