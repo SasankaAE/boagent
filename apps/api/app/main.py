@@ -24,6 +24,7 @@ from app.ledger import (
 )
 from app.models import User
 from app.profile import apply_profile_patch, lock_state, profile_payload, provision_if_absent
+from app.reports import category_lines, recommendation_fields
 from app.settings import Settings, get_settings
 
 settings = get_settings()
@@ -185,6 +186,31 @@ def _ready(identity: Identity) -> None:
     _load_user(identity, get_settings())
 
 
+def _month_view(identity: Identity, year: int, month: int, *, include_categories: bool = False) -> dict[str, object]:
+    with user_session(identity.user_id) as session:
+        payload = month_dashboard(session, user_id=identity.user_id, year=year, month=month)
+        user = session.get(User, identity.user_id)
+        if user is None:
+            raise ApiError(401, "invalid_token", "Access token was rejected.")
+        income_minor = payload["income_minor"]
+        expense_minor = payload["expense_minor"]
+        if not isinstance(income_minor, int) or not isinstance(expense_minor, int):
+            raise ApiError(500, "invalid_report", "Month totals were not integers.")
+        payload.update(
+            recommendation_fields(
+                session,
+                user,
+                year=year,
+                month=month,
+                income_minor=income_minor,
+                expense_minor=expense_minor,
+            )
+        )
+        if include_categories:
+            payload["categories"] = category_lines(session, year, month)
+        return payload
+
+
 @app.get("/api/v1/categories")
 def read_categories(
     include_archived: bool = False,
@@ -307,8 +333,17 @@ def read_dashboard(
     identity: Identity = Depends(require_identity),
 ) -> dict[str, object]:
     _ready(identity)
-    with user_session(identity.user_id) as session:
-        return month_dashboard(session, user_id=identity.user_id, year=year, month=month)
+    return _month_view(identity, year, month)
+
+
+@app.get("/api/v1/reports/{year}/{month}")
+def read_report(
+    year: int,
+    month: int,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    return _month_view(identity, year, month, include_categories=True)
 
 
 @app.get("/api/v1/budgets")

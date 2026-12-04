@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { RecommendationList, type Recommendation } from "@/components/recommendations";
 import { Button } from "@/components/ui/button";
 import { apiUrl, readProfile, type Profile } from "@/lib/api";
 import { formatAmount, formatSavingsRate } from "@/lib/money";
@@ -15,6 +16,8 @@ type Dashboard = {
   expense_minor: number;
   balance_minor: number;
   savings_rate_bps: number;
+  recommendations: Recommendation[];
+  recommendations_omitted: number;
 };
 
 function currentMonth(): string {
@@ -94,10 +97,18 @@ export default function AppHomePage() {
           </div>
         </dl>
       ) : null}
+      {dashboard ? (
+        <RecommendationList
+          items={dashboard.recommendations}
+          omitted={dashboard.recommendations_omitted}
+          currency={dashboard.currency_code}
+        />
+      ) : null}
       {message ? <p className="text-sm text-destructive">{message}</p> : null}
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button nativeButton={false} render={<Link href="/app/transactions" />}>Transactions</Button>
         <Button nativeButton={false} variant="outline" render={<Link href="/app/budgets" />}>Budgets</Button>
+        <Button nativeButton={false} variant="outline" render={<Link href="/app/reports" />}>Reports</Button>
         <Button nativeButton={false} variant="outline" render={<Link href="/app/settings" />}>Settings</Button>
         <Button nativeButton={false} variant="outline" render={<Link href="/privacy" />}>Privacy policy</Button>
       </div>

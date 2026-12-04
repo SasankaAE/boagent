@@ -91,15 +91,13 @@ def test_dashboard_locks_every_savings_rate_example(monkeypatch: object, app_eng
     assert april["savings_rate_bps"] == -10_000
 
     empty = api.get("/api/v1/dashboard?year=2026&month=5", headers=headers).json()
-    assert empty == {
-        "year": 2026,
-        "month": 5,
-        "currency_code": "USD",
-        "income_minor": 0,
-        "expense_minor": 0,
-        "balance_minor": 0,
-        "savings_rate_bps": 0,
-    }
+    assert empty["year"] == 2026
+    assert empty["month"] == 5
+    assert empty["currency_code"] == "USD"
+    assert empty["income_minor"] == 0
+    assert empty["expense_minor"] == 0
+    assert empty["balance_minor"] == 0
+    assert empty["savings_rate_bps"] == 0
 
     post(api, headers, category=salary, kind="income", amount=100, day="2026-06-30")
     post(api, headers, category=salary, kind="income", amount=999, day="2026-07-01")
