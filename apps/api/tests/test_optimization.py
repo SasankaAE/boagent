@@ -116,6 +116,9 @@ def test_in_progress_rules_do_not_use_completed_ids() -> None:
     assert "reallocatable_surplus" not in ids(items)
     assert items[-1]["categories"] == []
     assert items[-1]["severity"] == "info"
+    over = next(item for item in items if item["rule_id"] == "over_budget")
+    assert over["explanation"] == "Food is over budget by USD 3.00. Cut USD 3.00 from Food."
+    assert "Next month" not in str(over["explanation"])
 
 
 def test_equal_rate_does_not_fire_savings_rules() -> None:
@@ -340,7 +343,7 @@ def test_november_example_lists_five_rules_and_omits_four_for_free() -> None:
     assert "9000" not in text
     over = next(item for item in items if item["rule_id"] == "over_budget")
     assert over["explanation"] == (
-        "Food is over budget by USD 30.00. Cut USD 30.00 from Food."
+        "Food is over budget by USD 30.00. Next month, aim to spend USD 30.00 less on Food."
     )
 
 
@@ -358,10 +361,10 @@ def test_explanations_format_lkr_and_usd_without_minor_units() -> None:
         return str(next(item for item in items if item["rule_id"] == "over_budget")["explanation"])
 
     usd = spoken("USD", 8_000, 5_000)
-    assert usd == "Food is over budget by USD 30.00. Cut USD 30.00 from Food."
+    assert usd == "Food is over budget by USD 30.00. Next month, aim to spend USD 30.00 less on Food."
     assert "3000" not in usd
     lkr = spoken("LKR", 150_000, 50_000)
-    assert lkr == "Food is over budget by LKR 1,000.00. Cut LKR 1,000.00 from Food."
+    assert lkr == "Food is over budget by LKR 1,000.00. Next month, aim to spend LKR 1,000.00 less on Food."
     assert "100000" not in lkr
 
 
@@ -376,6 +379,6 @@ def test_over_budget_offers_a_raise_only_when_surplus_covers_the_overrun() -> No
         goals=[goal(1, "House", datetime(2026, 1, 1, tzinfo=UTC))],
     )
     assert covered[0]["explanation"] == (
-        "Food is over budget by USD 30.00. Cut USD 30.00 from Food. "
-        "The surplus can cover raising the Food budget by USD 30.00."
+        "Food is over budget by USD 30.00. Next month, aim to spend USD 30.00 less on Food. "
+        "Next month, the surplus can cover raising the Food budget by USD 30.00."
     )

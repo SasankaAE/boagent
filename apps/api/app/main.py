@@ -13,6 +13,7 @@ from app.budgets import delete_budget, list_budgets, upsert_budget
 from app.dashboard import month_dashboard
 from app.db import user_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
+from app.goals import archive_goal, create_goal, list_goals, update_goal
 from app.ledger import (
     create_category,
     create_transaction,
@@ -186,7 +187,14 @@ def _ready(identity: Identity) -> None:
     _load_user(identity, get_settings())
 
 
-def _month_view(identity: Identity, year: int, month: int, *, include_categories: bool = False) -> dict[str, object]:
+def _month_view(
+    identity: Identity,
+    year: int,
+    month: int,
+    *,
+    include_categories: bool = False,
+    include_goals: bool = False,
+) -> dict[str, object]:
     with user_session(identity.user_id) as session:
         payload = month_dashboard(session, user_id=identity.user_id, year=year, month=month)
         user = session.get(User, identity.user_id)
@@ -208,6 +216,8 @@ def _month_view(identity: Identity, year: int, month: int, *, include_categories
         )
         if include_categories:
             payload["categories"] = category_lines(session, year, month)
+        if include_goals:
+            payload["goals"] = list_goals(session, include_archived=False)["goals"]
         return payload
 
 
@@ -333,7 +343,7 @@ def read_dashboard(
     identity: Identity = Depends(require_identity),
 ) -> dict[str, object]:
     _ready(identity)
-    return _month_view(identity, year, month)
+    return _month_view(identity, year, month, include_goals=True)
 
 
 @app.get("/api/v1/reports/{year}/{month}")
@@ -344,6 +354,90 @@ def read_report(
 ) -> dict[str, object]:
     _ready(identity)
     return _month_view(identity, year, month, include_categories=True)
+
+
+class GoalBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    target_amount_minor: int
+    saved_amount_minor: int = 0
+    target_date: date | None = None
+    currency_code: str | None = None
+
+    @field_validator("target_amount_minor", "saved_amount_minor")
+    @classmethod
+    def amount_is_whole(cls, value: int) -> int:
+        if isinstance(value, bool):
+            raise ValueError("amount must be an integer")
+        return value
+
+
+class GoalPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    target_amount_minor: int | None = None
+    saved_amount_minor: int | None = None
+    target_date: date | None = None
+
+    @field_validator("target_amount_minor", "saved_amount_minor")
+    @classmethod
+    def amount_is_whole(cls, value: int | None) -> int | None:
+        if isinstance(value, bool):
+            raise ValueError("amount must be an integer")
+        return value
+
+
+@app.get("/api/v1/goals")
+def read_goals(
+    include_archived: bool = False,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return list_goals(session, include_archived=include_archived)
+
+
+@app.post("/api/v1/goals")
+def post_goal(body: GoalBody, identity: Identity = Depends(require_identity)) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return create_goal(
+            session,
+            user_id=identity.user_id,
+            name=body.name,
+            target_amount_minor=body.target_amount_minor,
+            saved_amount_minor=body.saved_amount_minor,
+            target_date=body.target_date,
+            currency_code=body.currency_code,
+        )
+
+
+@app.patch("/api/v1/goals/{goal_id}")
+def patch_goal(
+    goal_id: int,
+    body: GoalPatch,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return update_goal(
+            session,
+            goal_id,
+            name=body.name,
+            target_amount_minor=body.target_amount_minor,
+            saved_amount_minor=body.saved_amount_minor,
+            target_date=body.target_date,
+            target_date_set="target_date" in body.model_fields_set,
+        )
+
+
+@app.post("/api/v1/goals/{goal_id}/archive")
+def post_archive_goal(goal_id: int, identity: Identity = Depends(require_identity)) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return archive_goal(session, goal_id)
 
 
 @app.get("/api/v1/budgets")

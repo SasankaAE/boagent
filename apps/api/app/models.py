@@ -82,5 +82,7 @@ class SavingsGoal(Base):
     currency_code: Mapped[str] = mapped_column(String(3))
     target_amount_minor: Mapped[int] = mapped_column(BigInteger)
     saved_amount_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))

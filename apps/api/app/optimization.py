@@ -137,6 +137,8 @@ def _deficit_item(
     expense_minor: int,
     categories: list[CategoryFact],
     currency_code: str,
+    *,
+    completed: bool,
 ) -> dict[str, object] | None:
     if expense_minor <= income_minor:
         return None
@@ -149,7 +151,12 @@ def _deficit_item(
         explanation = f"Expenses are already {gap_text} above income. Largest categories: {names}."
     else:
         title = "Expenses exceeded income"
-        explanation = f"Expenses exceeded income by {gap_text}. Largest categories: {names}."
+        explanation = (
+            f"Expenses exceeded income by {gap_text}. Largest categories: {names}. "
+            f"Next month, aim to spend {gap_text} less."
+        )
+        if not completed:
+            explanation = f"Expenses exceeded income by {gap_text}. Largest categories: {names}."
     return _item(rule_id, "critical", title, explanation, gap, named)
 
 
@@ -157,6 +164,8 @@ def _over_budget_items(
     categories: list[CategoryFact],
     balance_minor: int,
     currency_code: str,
+    *,
+    completed: bool,
 ) -> list[dict[str, object]]:
     ranked = _by_impact(
         [
@@ -168,9 +177,19 @@ def _over_budget_items(
     items: list[dict[str, object]] = []
     for row, overrun in ranked:
         overrun_text = _money(overrun, currency_code)
-        action = f"{row.name} is over budget by {overrun_text}. Cut {overrun_text} from {row.name}."
-        if balance_minor >= overrun:
-            action = f"{action} The surplus can cover raising the {row.name} budget by {overrun_text}."
+        if completed:
+            action = (
+                f"{row.name} is over budget by {overrun_text}. "
+                f"Next month, aim to spend {overrun_text} less on {row.name}."
+            )
+            if balance_minor >= overrun:
+                action = (
+                    f"{action} Next month, the surplus can cover raising the {row.name} budget by {overrun_text}."
+                )
+        else:
+            action = f"{row.name} is over budget by {overrun_text}. Cut {overrun_text} from {row.name}."
+            if balance_minor >= overrun:
+                action = f"{action} The surplus can cover raising the {row.name} budget by {overrun_text}."
         items.append(
             _item(
                 "over_budget",
@@ -184,7 +203,12 @@ def _over_budget_items(
     return items
 
 
-def _unbudgeted_items(categories: list[CategoryFact], currency_code: str) -> list[dict[str, object]]:
+def _unbudgeted_items(
+    categories: list[CategoryFact],
+    currency_code: str,
+    *,
+    completed: bool,
+) -> list[dict[str, object]]:
     ranked = _by_impact(
         [(row, row.spent_minor) for row in _expense(categories) if row.budget_minor is None and row.spent_minor > 0]
     )
@@ -193,7 +217,11 @@ def _unbudgeted_items(categories: list[CategoryFact], currency_code: str) -> lis
             "unbudgeted_spend",
             "warning",
             f"{row.name} has no budget",
-            f"Set a {row.name} budget of {_money(spend, currency_code)}.",
+            (
+                f"Next month, set a {row.name} budget of {_money(spend, currency_code)}."
+                if completed
+                else f"Set a {row.name} budget of {_money(spend, currency_code)}."
+            ),
             spend,
             [_category_amount(row, spend)],
         )
@@ -249,6 +277,7 @@ def _savings_item(
     target_percent: int,
     categories: list[CategoryFact],
     currency_code: str,
+    completed: bool,
     list_cuts: bool,
 ) -> dict[str, object] | None:
     if income_minor <= 0:
@@ -260,12 +289,26 @@ def _savings_item(
     shortfall = savings_shortfall(balance_minor, income_minor, target_percent)
     if list_cuts:
         cuts = _cut_plan(categories, shortfall)
-        names = ", ".join(
-            f"{item['name']} {_money(_stored_amount(item), currency_code)}" for item in cuts
-        ) or "no cut candidates"
+        if not cuts:
+            advice = "Next month, there are no categories left to cut."
+        elif len(cuts) == 1:
+            only = cuts[0]
+            advice = (
+                f"Next month, aim to spend {_money(_stored_amount(only), currency_code)} "
+                f"less on {only['name']}."
+            )
+        else:
+            pieces = [
+                f"{_money(_stored_amount(item), currency_code)} less on {item['name']}" for item in cuts
+            ]
+            advice = "Next month, aim to spend " + " and ".join(pieces) + "."
+        if not completed:
+            names = ", ".join(
+                f"{item['name']} {_money(_stored_amount(item), currency_code)}" for item in cuts
+            ) or "no cut candidates"
+            advice = f"Cover {_money(shortfall, currency_code)} with cuts: {names}."
         explanation = (
-            f"The savings rate is {rate_label(rate)}, under the {target_percent}% target. "
-            f"Cover {_money(shortfall, currency_code)} with cuts: {names}."
+            f"The savings rate is {rate_label(rate)}, under the {target_percent}% target. {advice}"
         )
         return _item(rule_id, "warning", "Savings rate is below target", explanation, shortfall, cuts)
     explanation = f"The savings rate is {rate_label(rate)}. The target is {target_percent}%."
@@ -315,10 +358,10 @@ def _surplus_items(
     for row, unused in ranked:
         unused_text = _money(unused, currency_code)
         if destination is not None:
-            explanation = f"Move {unused_text} from {row.name} toward {destination.name}."
+            explanation = f"Next month, move {unused_text} from {row.name} toward {destination.name}."
         else:
             assert goal is not None
-            explanation = f"Move {unused_text} from {row.name} toward {goal.name}."
+            explanation = f"Next month, move {unused_text} from {row.name} toward {goal.name}."
         items.append(
             _item(
                 "reallocatable_surplus",
@@ -353,7 +396,7 @@ def _goal_item(
         "No savings goal",
         (
             f"The savings rate is {rate_label(rate)}, under the {target_percent}% target. "
-            f"A goal of {_money(amount, currency_code)} would cover three months of the shortfall."
+            f"Next month, start a goal of {_money(amount, currency_code)} to cover three months of the shortfall."
         ),
         amount,
         [],
@@ -375,9 +418,11 @@ def recommend(
     balance = income_minor - expense_minor
     builders: list[dict[str, object] | None] = []
     if status == "completed":
-        builders.append(_deficit_item("deficit", income_minor, expense_minor, categories, currency_code))
-        builders.extend(_over_budget_items(categories, balance, currency_code))
-        builders.extend(_unbudgeted_items(categories, currency_code))
+        builders.append(
+            _deficit_item("deficit", income_minor, expense_minor, categories, currency_code, completed=True)
+        )
+        builders.extend(_over_budget_items(categories, balance, currency_code, completed=True))
+        builders.extend(_unbudgeted_items(categories, currency_code, completed=True))
         builders.append(
             _savings_item(
                 "savings_rate_below_target",
@@ -386,6 +431,7 @@ def recommend(
                 target_percent=target_percent,
                 categories=categories,
                 currency_code=currency_code,
+                completed=True,
                 list_cuts=True,
             )
         )
@@ -400,9 +446,18 @@ def recommend(
             )
         )
     else:
-        builders.append(_deficit_item("deficit_pace", income_minor, expense_minor, categories, currency_code))
-        builders.extend(_over_budget_items(categories, balance, currency_code))
-        builders.extend(_unbudgeted_items(categories, currency_code))
+        builders.append(
+            _deficit_item(
+                "deficit_pace",
+                income_minor,
+                expense_minor,
+                categories,
+                currency_code,
+                completed=False,
+            )
+        )
+        builders.extend(_over_budget_items(categories, balance, currency_code, completed=False))
+        builders.extend(_unbudgeted_items(categories, currency_code, completed=False))
         builders.append(
             _savings_item(
                 "savings_rate_pace",
@@ -411,6 +466,7 @@ def recommend(
                 target_percent=target_percent,
                 categories=categories,
                 currency_code=currency_code,
+                completed=False,
                 list_cuts=False,
             )
         )

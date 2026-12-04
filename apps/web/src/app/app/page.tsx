@@ -10,6 +10,16 @@ import { apiUrl, readProfile, type Profile } from "@/lib/api";
 import { formatAmount, formatSavingsRate } from "@/lib/money";
 import { createBrowserSupabase } from "@/lib/supabase";
 
+type GoalProgress = {
+  id: number;
+  name: string;
+  target_amount_minor: number;
+  saved_amount_minor: number;
+  progress_bps: number;
+  remaining_minor: number;
+  above_target_minor: number;
+};
+
 type Dashboard = {
   currency_code: string;
   income_minor: number;
@@ -18,6 +28,7 @@ type Dashboard = {
   savings_rate_bps: number;
   recommendations: Recommendation[];
   recommendations_omitted: number;
+  goals: GoalProgress[];
 };
 
 function currentMonth(): string {
@@ -97,6 +108,25 @@ export default function AppHomePage() {
           </div>
         </dl>
       ) : null}
+      {dashboard && dashboard.goals.length === 0 ? <p className="text-sm">No active savings goals.</p> : null}
+      {dashboard && dashboard.goals.length > 0 ? (
+        <ul className="flex flex-col gap-3 text-sm">
+          {dashboard.goals.map((goal) => (
+            <li key={goal.id} className="rounded-lg border p-3">
+              <p className="font-medium">{goal.name}</p>
+              <p>
+                {formatAmount(goal.saved_amount_minor, dashboard.currency_code)} saved of{" "}
+                {formatAmount(goal.target_amount_minor, dashboard.currency_code)} · {formatSavingsRate(goal.progress_bps)}
+              </p>
+              {goal.above_target_minor > 0 ? (
+                <p>{formatAmount(goal.above_target_minor, dashboard.currency_code)} above the target.</p>
+              ) : (
+                <p>{formatAmount(goal.remaining_minor, dashboard.currency_code)} still to save.</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {dashboard ? (
         <RecommendationList
           items={dashboard.recommendations}
@@ -109,6 +139,7 @@ export default function AppHomePage() {
         <Button nativeButton={false} render={<Link href="/app/transactions" />}>Transactions</Button>
         <Button nativeButton={false} variant="outline" render={<Link href="/app/budgets" />}>Budgets</Button>
         <Button nativeButton={false} variant="outline" render={<Link href="/app/reports" />}>Reports</Button>
+        <Button nativeButton={false} variant="outline" render={<Link href="/app/goals" />}>Goals</Button>
         <Button nativeButton={false} variant="outline" render={<Link href="/app/settings" />}>Settings</Button>
         <Button nativeButton={false} variant="outline" render={<Link href="/privacy" />}>Privacy policy</Button>
       </div>
