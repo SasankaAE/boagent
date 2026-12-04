@@ -5,16 +5,13 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
-from app.settings import database_url_for_use, get_settings, production_requested
+from app.settings import owner_database_url
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-config.set_main_option(
-    "sqlalchemy.url",
-    database_url_for_use(get_settings().database_url, production=production_requested()),
-)
+config.set_main_option("sqlalchemy.url", owner_database_url())
 target_metadata = None
 
 

@@ -35,10 +35,17 @@ from app.ledger import (
 from app.models import User
 from app.profile import account_was_deleted, apply_profile_patch, lock_state, profile_payload, provision_if_absent
 from app.reports import category_lines, recommendation_fields
-from app.settings import Settings, get_settings, production_requested, require_admin_token
+from app.settings import (
+    Settings,
+    assert_api_process_database,
+    get_settings,
+    production_requested,
+    require_admin_token,
+)
 
 settings = get_settings()
 require_admin_token(settings.admin_api_token, production=production_requested())
+assert_api_process_database()
 app = FastAPI(title="Boagent API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
