@@ -13,6 +13,17 @@ export function parseMinorUnits(value: string): number | null {
   return whole * 100 + fraction;
 }
 
+export function formatSavingsRate(basisPoints: number): string {
+  if (!Number.isInteger(basisPoints)) {
+    throw new Error("savings rate must be an integer number of basis points");
+  }
+  const sign = basisPoints < 0 ? "-" : "";
+  const absolute = Math.abs(basisPoints);
+  const whole = Math.trunc(absolute / 100);
+  const tenth = Math.trunc((absolute % 100) / 10);
+  return `${sign}${whole}.${tenth}%`;
+}
+
 export function formatAmount(amountMinor: number, currency: string): string {
   if (!Number.isInteger(amountMinor)) {
     throw new Error("amount must be an integer minor-unit value");

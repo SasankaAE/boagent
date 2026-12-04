@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAmount, parseMinorUnits } from "./money";
+import { formatAmount, formatSavingsRate, parseMinorUnits } from "./money";
 
 describe("formatAmount", () => {
   it("formats LKR and USD with two fraction digits", () => {
@@ -14,6 +14,16 @@ describe("formatAmount", () => {
 
   it("rejects a non-integer amount", () => {
     expect(() => formatAmount(1.5, "USD")).toThrow(/integer/);
+  });
+});
+
+describe("formatSavingsRate", () => {
+  it("truncates basis points toward zero to one decimal percent", () => {
+    expect(formatSavingsRate(0)).toBe("0.0%");
+    expect(formatSavingsRate(3333)).toBe("33.3%");
+    expect(formatSavingsRate(3339)).toBe("33.3%");
+    expect(formatSavingsRate(-3333)).toBe("-33.3%");
+    expect(formatSavingsRate(-10000)).toBe("-100.0%");
   });
 });
 

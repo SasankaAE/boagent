@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth import Identity, JwksCache, JwksFetcher, TokenError, fetch_confirmed_email, verify_access_token
 from app.budgets import delete_budget, list_budgets, upsert_budget
+from app.dashboard import month_dashboard
 from app.db import user_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
 from app.ledger import (
@@ -297,6 +298,17 @@ class BudgetBody(BaseModel):
         if isinstance(value, bool):
             raise ValueError("amount must be an integer")
         return value
+
+
+@app.get("/api/v1/dashboard")
+def read_dashboard(
+    year: int,
+    month: int,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return month_dashboard(session, user_id=identity.user_id, year=year, month=month)
 
 
 @app.get("/api/v1/budgets")

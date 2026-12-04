@@ -5,17 +5,33 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { readProfile, type Profile } from "@/lib/api";
+import { apiUrl, readProfile, type Profile } from "@/lib/api";
+import { formatAmount, formatSavingsRate } from "@/lib/money";
 import { createBrowserSupabase } from "@/lib/supabase";
+
+type Dashboard = {
+  currency_code: string;
+  income_minor: number;
+  expense_minor: number;
+  balance_minor: number;
+  savings_rate_bps: number;
+};
+
+function currentMonth(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+}
 
 export default function AppHomePage() {
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [month, setMonth] = useState(currentMonth);
+  const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    const supabase = createBrowserSupabase();
-    void supabase.auth.getSession().then(async ({ data }) => {
+    let cancelled = false;
+    void createBrowserSupabase().auth.getSession().then(async ({ data }) => {
       const token = data.session?.access_token;
       if (!token) {
         router.replace("/login");
@@ -27,17 +43,57 @@ export default function AppHomePage() {
           router.replace("/app/onboarding");
           return;
         }
-        setProfile(next);
+        const [year, monthNumber] = month.split("-");
+        const response = await fetch(apiUrl(`/api/v1/dashboard?year=${year}&month=${monthNumber}`), {
+          headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        });
+        if (!response.ok) {
+          throw new Error("Could not load the dashboard.");
+        }
+        const body = (await response.json()) as Dashboard;
+        if (!cancelled) {
+          setProfile(next);
+          setDashboard(body);
+        }
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : "Could not load your profile.");
+        if (!cancelled) {
+          setMessage(error instanceof Error ? error.message : "Could not load your profile.");
+        }
       }
     });
-  }, [router]);
+    return () => {
+      cancelled = true;
+    };
+  }, [router, month]);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 px-6">
       <h1 className="text-3xl font-semibold tracking-tight">Your budget</h1>
       {profile ? <p>Signed in as {profile.email}. Currency {profile.currency_code}.</p> : <p>Loading…</p>}
+      <label className="flex max-w-xs flex-col gap-1 text-sm">
+        Month
+        <input className="h-9 rounded-lg border px-3" type="month" value={month} onChange={(event) => setMonth(event.target.value)} />
+      </label>
+      {dashboard ? (
+        <dl className="grid grid-cols-2 gap-4 text-sm">
+          <div>
+            <dt>Income</dt>
+            <dd className="text-base font-medium">{formatAmount(dashboard.income_minor, dashboard.currency_code)}</dd>
+          </div>
+          <div>
+            <dt>Expenses</dt>
+            <dd className="text-base font-medium">{formatAmount(dashboard.expense_minor, dashboard.currency_code)}</dd>
+          </div>
+          <div>
+            <dt>Balance</dt>
+            <dd className="text-base font-medium">{formatAmount(dashboard.balance_minor, dashboard.currency_code)}</dd>
+          </div>
+          <div>
+            <dt>Savings rate</dt>
+            <dd className="text-base font-medium">{formatSavingsRate(dashboard.savings_rate_bps)}</dd>
+          </div>
+        </dl>
+      ) : null}
       {message ? <p className="text-sm text-destructive">{message}</p> : null}
       <div className="flex gap-3">
         <Button nativeButton={false} render={<Link href="/app/transactions" />}>Transactions</Button>
