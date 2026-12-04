@@ -73,21 +73,29 @@ The `NEXT_PUBLIC_` prefix exposes these values to the browser. `SUPABASE_SECRET_
 - Render Postgres 16 in Singapore, same region as the API. The IP allow list is empty, so only the private network can connect. The running service has `DATABASE_URL_APP` only. `python -m app.roles` and `alembic upgrade head` run on the operator's machine, as `boagent_owner`, and are not part of the web service.
 - Both roles are `NOSUPERUSER NOBYPASSRLS`. The Render admin login may be a superuser. It is not the application login, and it is not an env var on the API service.
 - `autoDeployTrigger` is `off` until a deploy is requested.
-- Production Auth is a separate Supabase project, `boagent-prod`, in Singapore. `boagent-dev` stays for local development. This preparation does not create either project.
+- Production Auth is a separate Supabase project, `boagent-prod`, in Singapore, created only when a public launch is requested. Local development and the private test share the existing Free project `boagent-dev`. This preparation does not create or pause any Supabase project.
 - The image copies the application and Alembic. It does not copy `.env` files or tests. The final process is not root.
 
 ## Private test
 
 This is the $0 shape. It is not the paid launch below. Nothing in this section is created until a deploy is requested.
 
-Resources: Render workspace Hobby, web service `boagent-api` on `free`, Postgres `boagent-db` on `free` in Singapore, and one Vercel Hobby project with root directory `apps/web`. Supabase is a separate Free project named `boagent-test`, also in Singapore. Do not point this test at `boagent-dev` or at `boagent-prod`.
+Resources: Render workspace Hobby, web service `boagent-api` on `free`, Postgres `boagent-db` on `free` in Singapore, and one Vercel Hobby project with root directory `apps/web`. Auth is the existing Free project `boagent-dev`, the same project local development already uses. Do not create another Free project for this test, and do not point the test at `boagent-prod`.
 
-`boagent-test` settings:
+`boagent-dev` settings for the shared local and private-test Auth:
 
-1. Site URL: `https://<vercel-host>`, the Hobby project's assigned origin.
-2. Redirect URLs: `https://<vercel-host>/login` and `https://<vercel-host>/reset-password`. Signup returns to `/login`. Password reset returns to `/reset-password`.
-3. Signing keys: create or select an asymmetric signing key (the JWT signing-key page, not the legacy shared secret). The API reads that project's JWKS and rejects symmetric algorithms. Put that project's URL and publishable key in the Vercel `NEXT_PUBLIC_` variables, and its URL, publishable key, and secret key in the Render API env. Do not put the legacy JWT secret on the API.
-4. Custom SMTP: in `boagent-test`, open the Auth email settings and enable custom SMTP. Enter the SMTP host, port, username, password, and sender address there. The built-in Supabase mailer is not used for this test. Those values stay in the Supabase dashboard.
+1. Site URL: keep one origin, either `http://localhost:3000` or `https://<vercel-host>`.
+2. Redirect URLs, all four: `http://localhost:3000/login`, `http://localhost:3000/reset-password`, `https://<vercel-host>/login`, and `https://<vercel-host>/reset-password`. Signup returns to `/login`. Password reset returns to `/reset-password`. The app sends the redirect for the origin it is running on. If that URL is missing from the allow list, Supabase falls back to the Site URL and the link opens the other app.
+3. Signing keys: use the asymmetric signing key already on `boagent-dev` (the JWT signing-key page, not the legacy shared secret). The API reads that project's JWKS and rejects symmetric algorithms. Put that project's URL and publishable key in the Vercel `NEXT_PUBLIC_` variables, and its URL, publishable key, and secret key in the Render API env. Do not put the legacy JWT secret on the API. Those are the same values as the local `.env` files. Do not commit them.
+4. Custom SMTP: in `boagent-dev`, open the Auth email settings and enable custom SMTP. Enter the SMTP host, port, username, password, and sender address there. The built-in Supabase mailer is not used. Those values stay in the Supabase dashboard. The same mail settings send local and private-test mail.
+
+Sharing one Auth project has these risks:
+
+- One person has one Auth user. A local signup is a private-test user, and the reverse. Password changes, email confirmation, and Auth deletion apply to both. The ledgers do not: local rows stay in Compose Postgres, and private-test rows stay on the free Render database.
+- Deleting the Auth user from either place removes sign-in for both. The other database can still hold that person's rows until its own reconcile or replay removes them.
+- The publishable key, secret key, signing key, custom SMTP, and email-confirmation setting are shared. A change made for localhost changes the private test.
+- The Free project can pause after about a week of low Auth-database activity. A pause stops login, password reset, and token issuance for both local and the private test. It does not delete the Render ledger.
+- Production must not use `boagent-dev`. A later public launch creates `boagent-prod` and points only the production env vars at it.
 
 The free web service spins down after 15 minutes without a request. Free Postgres expires 30 days after creation. It then stays unavailable for a 14-day grace period, and Render deletes it after that grace period. Free Postgres has no backups and no point-in-time recovery. The 3-day recovery window described for a Hobby workspace applies to paid Postgres, not to this free database.
 
@@ -105,7 +113,7 @@ Create `boagent-prod` in the Supabase Singapore region when a deploy is requeste
 
 - Signing keys are asymmetric. The API verifies JWTs from the project's JWKS and rejects symmetric algorithms. Do not use the legacy shared JWT secret as the API's verification key.
 - Site URL is the production web origin, `https://<production-host>`.
-- Redirect URLs are `https://<production-host>/login` and `https://<production-host>/reset-password`. Signup sends people to `/login`. Password reset sends them to `/reset-password`. Local `boagent-dev` keeps `http://localhost:3000/login` and `http://localhost:3000/reset-password`.
+- Redirect URLs are `https://<production-host>/login` and `https://<production-host>/reset-password`. Signup sends people to `/login`. Password reset sends them to `/reset-password`. Do not add the production origin to `boagent-dev`. That project keeps the local and private-test redirects only.
 - Confirmation and reset mail use custom SMTP. The host, port, username, password, and sender address are entered in the Supabase dashboard for `boagent-prod`. The built-in Supabase mailer is not the production path. Those SMTP values are not stored in this repo or on the API service.
 
 ## Supabase pausing
@@ -213,11 +221,11 @@ Before public use, repeat that check with a Render logical export into a throwaw
 
 ## Manual steps
 
-Do these only when a deploy is requested. This preparation does not do them. The $0 private test follows the Private test section and uses `boagent-test`. The steps below are the paid launch.
+Do these only when a deploy is requested. This preparation does not do them. The $0 private test follows the Private test section and reuses `boagent-dev`. The steps below are the paid launch and create a separate `boagent-prod` project.
 
 1. Push the commit that contains `render.yaml` and `apps/api/Dockerfile`.
 2. In Render, create a blueprint from this repo. Leave the region as Singapore and the Postgres major version as 16. Both are fixed after creation.
-3. Create the Supabase project `boagent-prod` in Singapore. Set the Site URL to `https://<production-host>`. Add redirect URLs `https://<production-host>/login` and `https://<production-host>/reset-password`. Turn on asymmetric signing keys and custom SMTP. Leave `boagent-dev` for local development.
+3. Create the Supabase project `boagent-prod` in Singapore. Set the Site URL to `https://<production-host>`. Add redirect URLs `https://<production-host>/login` and `https://<production-host>/reset-password`. Turn on asymmetric signing keys and custom SMTP. Leave `boagent-dev` shared by local development and the private test. Do not point production at it.
 4. On your own computer, not on the API service, create `boagent_owner` and `boagent_app` with `python -m app.roles`, then run `alembic upgrade head` as `boagent_owner`. Use passwords that are not the local defaults. Do not copy `BOOTSTRAP_DATABASE_URL`, `BOAGENT_OWNER_PASSWORD`, or `DATABASE_URL` into the web service.
 5. When Render asks for the `sync: false` values, enter the `boagent-prod` URL, its publishable key, its secret key, the `boagent_app` database URL, and the production web origin. Leave `ADMIN_API_TOKEN` unset. Leave the database IP allow list empty.
 6. Confirm both roles, from a connection that is not the API process:
