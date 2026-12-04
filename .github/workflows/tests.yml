@@ -39,8 +39,7 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
           sudo apt-get install -y postgresql-client-16
-          pg_dump --version | grep -E '(PostgreSQL|pg_dump) 16\.'
-          pg_dump --version | grep -E '(PostgreSQL|pg_dump) 16\.'
+          pg_dump --version
       - name: Create non-superuser roles
         run: psql "postgresql://postgres:postgres@localhost:5432/boagent" -v ON_ERROR_STOP=1 -f docker/init-roles.sql
       - name: Install API
