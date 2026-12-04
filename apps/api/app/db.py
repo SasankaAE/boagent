@@ -9,7 +9,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.orm.session import SessionTransaction
 
-from app.settings import database_url_for_use, get_settings, production_requested
+from app.settings import app_database_url
 
 _engine: Engine | None = None
 _factory: sessionmaker[Session] | None = None
@@ -39,10 +39,7 @@ event.listen(AppSession, "after_begin", _bind_user)
 def get_engine() -> Engine:
     global _engine, _factory
     if _engine is None:
-        url = database_url_for_use(
-            get_settings().database_url_app,
-            production=production_requested(),
-        )
+        url = app_database_url()
         _engine = create_engine(url, pool_size=5, max_overflow=5, pool_pre_ping=True)
         _factory = sessionmaker(class_=AppSession, bind=_engine, expire_on_commit=False)
     return _engine

@@ -1,0 +1,37 @@
+# Preparation only. Applying this file creates Render resources. Do that only when asked.
+previews:
+  generation: off
+
+databases:
+  - name: boagent-db
+    databaseName: boagent
+    region: singapore
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []
+
+services:
+  - type: web
+    name: boagent-api
+    runtime: docker
+    region: singapore
+    plan: free
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: ./apps/api
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: BOAGENT_ENV
+        value: production
+      - key: DATABASE_URL_APP
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_AUD
+        value: authenticated
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
