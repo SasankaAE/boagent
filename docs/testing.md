@@ -1,6 +1,6 @@
 # Boagent testing strategy
 
-Slice 1 runs unit tests for money and health, frontend tests for amount formatting, and typecheck for both apps. Later slices add the database cases below. Those database tests connect as `boagent_owner` or `boagent_app`. Neither role is a superuser.
+Identity tests cover local ES256 tokens, rejected `none` and HS256 tokens, pooled-connection RLS, and the currency lock. Database tests connect as `boagent_owner` or `boagent_app`. Neither role is a superuser.
 
 ## Backend
 

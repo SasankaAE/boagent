@@ -2,7 +2,7 @@
 
 Postgres 16. Names are lowercase. Timestamps are `timestamptz`. Transaction days are `date`. Child primary keys are `bigint generated always as identity`. `users.id` is the Supabase subject UUID.
 
-Tables are not created in slice 1. This is the approved shape for later migrations.
+The identity migration creates these tables. Transaction, budget, and goal screens come in later slices. `admin_set_plan` is still the entitlements slice; until then a trigger rejects plan changes unless `app.admin_request` is `on`.
 
 ## Roles and RLS
 

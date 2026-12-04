@@ -11,8 +11,10 @@ export default function Home() {
         Track income and expenses in LKR or USD. English only for now. One
         currency per person, with no conversion.
       </p>
-      <div>
-        <Button render={<Link href="/privacy" />}>Privacy policy</Button>
+      <div className="flex gap-3">
+        <Button render={<Link href="/signup" />}>Create an account</Button>
+        <Button variant="outline" render={<Link href="/login" />}>Log in</Button>
+        <Button variant="ghost" render={<Link href="/privacy" />}>Privacy policy</Button>
       </div>
     </main>
   );
