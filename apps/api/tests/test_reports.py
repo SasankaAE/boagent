@@ -56,6 +56,7 @@ def category_id(api: TestClient, headers: dict[str, str], name: str) -> int:
 def test_free_and_pro_lists_and_timezone_clock(monkeypatch: object, app_engine: object, owner_engine: Engine) -> None:
     del app_engine
     monkeypatch.setattr("app.reports.clock", lambda: datetime(2026, 3, 31, 19, 0, tzinfo=UTC))
+    monkeypatch.setattr("app.entitlements.clock", lambda: datetime(2026, 3, 31, 19, 0, tzinfo=UTC))
     user_id = uuid4()
     api = client(monkeypatch)
     headers = auth(user_id)
@@ -128,6 +129,7 @@ def test_free_and_pro_lists_and_timezone_clock(monkeypatch: object, app_engine: 
 def test_report_excludes_the_other_user(monkeypatch: object, app_engine: object) -> None:
     del app_engine
     monkeypatch.setattr("app.reports.clock", lambda: datetime(2026, 6, 15, tzinfo=UTC))
+    monkeypatch.setattr("app.entitlements.clock", lambda: datetime(2026, 6, 15, tzinfo=UTC))
     user_a = uuid4()
     user_b = uuid4()
     api = client(monkeypatch)
@@ -187,6 +189,7 @@ def insert_goal(user_id: object, name: str, currency: str) -> None:
 def test_single_rules_and_seeded_goal_stay_on_the_owner(monkeypatch: object, app_engine: object) -> None:
     del app_engine
     monkeypatch.setattr("app.reports.clock", lambda: datetime(2026, 4, 15, tzinfo=UTC))
+    monkeypatch.setattr("app.entitlements.clock", lambda: datetime(2026, 4, 15, tzinfo=UTC))
     owner = uuid4()
     other = uuid4()
     api = client(monkeypatch)
@@ -194,6 +197,11 @@ def test_single_rules_and_seeded_goal_stay_on_the_owner(monkeypatch: object, app
     other_headers = auth(other)
     assert api.patch("/api/v1/me", headers=headers, json={"currency_code": "LKR", "timezone": "UTC"}).status_code == 200
     assert api.patch("/api/v1/me", headers=other_headers, json={"currency_code": "USD", "timezone": "UTC"}).status_code == 200
+    session = AppSession(bind=get_engine())
+    session.info["admin_request"] = True
+    session.execute(text("select admin_set_plan(cast(:target as uuid), 'pro')"), {"target": owner})
+    session.commit()
+    session.close()
     housing = category_id(api, headers, "Housing")
     assert api.put(
         "/api/v1/budgets",

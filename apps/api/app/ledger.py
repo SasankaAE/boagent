@@ -7,6 +7,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.entitlements import (
+    ensure_category_create,
+    ensure_transaction_create,
+    ensure_transaction_edit,
+    lock_account,
+)
 from app.errors import ApiError
 from app.models import Category, Transaction, User
 
@@ -54,6 +60,8 @@ def create_category(
     cleaned = name.strip()
     if not cleaned or kind not in {"income", "expense"}:
         raise ApiError(422, "validation_error", "Category name and kind are invalid.")
+    user = lock_account(session, user_id)
+    ensure_category_create(session, user)
     row = Category(user_id=user_id, name=cleaned, kind=kind, is_discretionary=is_discretionary)
     session.add(row)
     try:
@@ -67,6 +75,7 @@ def update_category(
     session: Session,
     category_id: int,
     *,
+    user_id: UUID,
     name: str | None,
     is_discretionary: bool | None,
     archived: bool | None,
@@ -74,6 +83,9 @@ def update_category(
     row = session.get(Category, category_id)
     if row is None:
         raise ApiError(404, "not_found", "Category was not found.")
+    if archived is False and row.archived_at is not None:
+        user = lock_account(session, user_id)
+        ensure_category_create(session, user)
     if name is not None:
         cleaned = name.strip()
         if not cleaned:
@@ -167,6 +179,8 @@ def create_transaction(
     note: str,
     currency_code: str | None,
 ) -> dict[str, object]:
+    user = lock_account(session, user_id)
+    ensure_transaction_create(session, user, occurred_on)
     currency = _user_currency(session, user_id)
     if currency_code is not None and currency_code != currency:
         raise ApiError(422, "currency_mismatch", "Transaction currency must match the account currency.")
@@ -204,6 +218,9 @@ def update_transaction(
     row = session.get(Transaction, transaction_id)
     if row is None:
         raise ApiError(404, "not_found", "Transaction was not found.")
+    user = lock_account(session, user_id)
+    next_day = occurred_on if occurred_on is not None else row.occurred_on
+    ensure_transaction_edit(session, user, row.occurred_on, next_day)
     currency = _user_currency(session, user_id)
     if currency_code is not None and currency_code != currency:
         raise ApiError(422, "currency_mismatch", "Transaction currency must match the account currency.")

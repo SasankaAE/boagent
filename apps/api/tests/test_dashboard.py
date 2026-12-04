@@ -1,6 +1,7 @@
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.db import AppSession, get_engine
 from app.main import app, install_test_jwks
@@ -35,6 +36,17 @@ def delete_user(user_id: object) -> None:
     session.close()
 
 
+def set_plan(user_id: object, plan: str) -> None:
+    session = AppSession(bind=get_engine())
+    session.info["admin_request"] = True
+    session.execute(
+        text("select admin_set_plan(cast(:target as uuid), :plan)"),
+        {"target": user_id, "plan": plan},
+    )
+    session.commit()
+    session.close()
+
+
 def category_id(api: TestClient, headers: dict[str, str], name: str) -> int:
     categories = api.get("/api/v1/categories", headers=headers).json()["categories"]
     return int(next(item["id"] for item in categories if item["name"] == name))
@@ -60,6 +72,7 @@ def test_dashboard_locks_every_savings_rate_example(monkeypatch: object, app_eng
     api = client(monkeypatch)
     headers = auth(user_id)
     assert api.patch("/api/v1/me", headers=headers, json={"currency_code": "USD", "timezone": "UTC"}).status_code == 200
+    set_plan(user_id, "pro")
     salary = category_id(api, headers, "Salary")
     food = category_id(api, headers, "Food")
 

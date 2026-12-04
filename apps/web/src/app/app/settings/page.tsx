@@ -65,7 +65,11 @@ export default function SettingsPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-6 px-6">
       <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
-      {profile ? <p className="text-sm">Plan: {profile.plan}. Email: {profile.email}.</p> : <p>Loading…</p>}
+      {profile ? (
+        <p className="text-sm">Current plan: {profile.plan === "pro" ? "Pro" : "Free"}. Email: {profile.email}.</p>
+      ) : (
+        <p>Loading…</p>
+      )}
       <form className="flex flex-col gap-4" onSubmit={onSubmit}>
         <label className="flex flex-col gap-1 text-sm">
           Display name

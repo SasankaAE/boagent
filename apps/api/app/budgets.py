@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.entitlements import ensure_month_writable, lock_account
 from app.errors import ApiError
 from app.models import Budget, Category, Transaction, User
 
@@ -91,6 +92,8 @@ def upsert_budget(
 ) -> dict[str, object]:
     _check_month(year, month)
     _check_amount(amount_minor)
+    user = lock_account(session, user_id)
+    ensure_month_writable(user, year, month)
     currency = _user_currency(session, user_id)
     if currency_code is not None and currency_code != currency:
         raise ApiError(422, "currency_mismatch", "Budget currency must match the account currency.")

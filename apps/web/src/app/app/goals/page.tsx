@@ -167,6 +167,17 @@ export default function GoalsPage() {
     setMessage("");
   }
 
+  async function unarchive(goal: Goal) {
+    const response = await send(token, `/api/v1/goals/${goal.id}/unarchive`, "POST");
+    if (!response.ok) {
+      setMessage("Could not restore the goal. The current plan already has an active goal.");
+      return;
+    }
+    const next = (await response.json()) as Goal;
+    setGoals((current) => current.map((item) => (item.id === goal.id ? next : item)));
+    setMessage("");
+  }
+
   async function archive(goal: Goal) {
     const response = await send(token, `/api/v1/goals/${goal.id}/archive`, "POST");
     if (!response.ok) {
@@ -216,7 +227,9 @@ export default function GoalsPage() {
                   <input className="h-9 rounded-lg border px-3" type="date" value={draft.date} onChange={(event) => setDrafts((current) => ({ ...current, [goal.id]: { ...draft, date: event.target.value } }))} />
                   <div className="flex gap-3">
                     <Button type="submit">Save</Button>
-                    {goal.archived ? null : (
+                    {goal.archived ? (
+                      <Button type="button" variant="outline" onClick={() => void unarchive(goal)}>Restore</Button>
+                    ) : (
                       <Button type="button" variant="outline" onClick={() => void archive(goal)}>Archive</Button>
                     )}
                   </div>

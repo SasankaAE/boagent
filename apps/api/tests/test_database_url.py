@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from app.settings import database_url_for_use
+from app.settings import database_url_for_use, require_admin_token
 
 
 def test_alembic_ini_has_no_database_password() -> None:
@@ -23,6 +23,18 @@ def test_production_rejects_local_database_defaults() -> None:
     with pytest.raises(RuntimeError, match="local database"):
         database_url_for_use(local, production=True)
     assert database_url_for_use(local, production=False) == local
+
+
+def test_production_rejects_a_short_admin_token() -> None:
+    short = "a" * 31
+    require_admin_token("", production=True)
+    require_admin_token("   ", production=True)
+    require_admin_token("a" * 32, production=True)
+    require_admin_token(short, production=False)
+    with pytest.raises(RuntimeError, match="32 characters"):
+        require_admin_token(short, production=True)
+    with pytest.raises(RuntimeError, match="32 characters"):
+        require_admin_token(f"  {short}  ", production=True)
 
 
 def test_production_accepts_a_non_local_database_url() -> None:

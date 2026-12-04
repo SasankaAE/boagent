@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.entitlements import ensure_goal_create, lock_account
 from app.errors import ApiError
 from app.models import SavingsGoal, User
 from app.money import trunc_div
@@ -94,6 +95,8 @@ def create_goal(
     target_date: date | None,
     currency_code: str | None,
 ) -> dict[str, object]:
+    user = lock_account(session, user_id)
+    ensure_goal_create(session, user)
     currency = _user_currency(session, user_id)
     if currency_code is not None and currency_code != currency:
         raise ApiError(422, "currency_mismatch", "Goal currency must match the account currency.")
@@ -138,6 +141,19 @@ def update_goal(
         row.target_date = target_date
     row.updated_at = datetime.now(UTC)
     session.flush()
+    return _payload(row)
+
+
+def unarchive_goal(session: Session, user_id: UUID, goal_id: int) -> dict[str, object]:
+    row = session.get(SavingsGoal, goal_id)
+    if row is None:
+        raise ApiError(404, "not_found", "Goal was not found.")
+    if row.archived_at is not None:
+        user = lock_account(session, user_id)
+        ensure_goal_create(session, user)
+        row.archived_at = None
+        row.updated_at = datetime.now(UTC)
+        session.flush()
     return _payload(row)
 
 

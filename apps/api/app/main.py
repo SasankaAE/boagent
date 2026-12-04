@@ -8,12 +8,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.admin_plan import install_admin_route
 from app.auth import Identity, JwksCache, JwksFetcher, TokenError, fetch_confirmed_email, verify_access_token
 from app.budgets import delete_budget, list_budgets, upsert_budget
 from app.dashboard import month_dashboard
 from app.db import user_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
-from app.goals import archive_goal, create_goal, list_goals, update_goal
+from app.goals import archive_goal, create_goal, list_goals, unarchive_goal, update_goal
 from app.ledger import (
     create_category,
     create_transaction,
@@ -26,9 +27,10 @@ from app.ledger import (
 from app.models import User
 from app.profile import apply_profile_patch, lock_state, profile_payload, provision_if_absent
 from app.reports import category_lines, recommendation_fields
-from app.settings import Settings, get_settings
+from app.settings import Settings, get_settings, production_requested, require_admin_token
 
 settings = get_settings()
+require_admin_token(settings.admin_api_token, production=production_requested())
 app = FastAPI(title="Boagent API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
@@ -255,6 +257,7 @@ def patch_category(
         return update_category(
             session,
             category_id,
+            user_id=identity.user_id,
             name=body.name,
             is_discretionary=body.is_discretionary,
             archived=body.archived,
@@ -440,6 +443,13 @@ def post_archive_goal(goal_id: int, identity: Identity = Depends(require_identit
         return archive_goal(session, goal_id)
 
 
+@app.post("/api/v1/goals/{goal_id}/unarchive")
+def post_unarchive_goal(goal_id: int, identity: Identity = Depends(require_identity)) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return unarchive_goal(session, identity.user_id, goal_id)
+
+
 @app.get("/api/v1/budgets")
 def read_budgets(
     year: int,
@@ -494,3 +504,6 @@ def replace_jwks_fetcher(fetcher: JwksFetcher) -> None:
 
 def install_test_jwks(keys: list[dict[str, Any]]) -> None:
     jwks_cache.install(keys)
+
+
+install_admin_route(app)

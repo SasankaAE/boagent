@@ -56,10 +56,11 @@ def session_factory() -> sessionmaker[Session]:
 
 
 @contextmanager
-def user_session(user_id: UUID | None) -> Iterator[Session]:
+def user_session(user_id: UUID | None, *, admin_request: bool = False) -> Iterator[Session]:
     session = session_factory()()
     if user_id is not None:
         session.info["user_id"] = str(user_id)
+    session.info["admin_request"] = admin_request
     try:
         yield session
         session.commit()

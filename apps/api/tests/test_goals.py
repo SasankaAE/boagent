@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.db import AppSession, get_engine
 from app.goals import goal_progress
@@ -139,6 +140,11 @@ def test_report_names_the_oldest_active_goal(monkeypatch: object, app_engine: ob
     api = client(monkeypatch)
     headers = auth(user_id)
     assert api.patch("/api/v1/me", headers=headers, json={"currency_code": "USD", "timezone": "UTC"}).status_code == 200
+    session = AppSession(bind=get_engine())
+    session.info["admin_request"] = True
+    session.execute(text("select admin_set_plan(cast(:target as uuid), 'pro')"), {"target": user_id})
+    session.commit()
+    session.close()
     older = api.post(
         "/api/v1/goals",
         headers=headers,

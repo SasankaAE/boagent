@@ -28,6 +28,12 @@ def get_settings() -> Settings:
     return Settings()
 
 
+def require_admin_token(token: str, *, production: bool) -> None:
+    cleaned = token.strip()
+    if production and cleaned and len(cleaned) < 32:
+        raise RuntimeError("ADMIN_API_TOKEN must be at least 32 characters in production")
+
+
 def production_requested() -> bool:
     if os.environ.get("BOAGENT_ENV", "").lower() == "production":
         return True
