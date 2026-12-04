@@ -1,15 +1,25 @@
 """HTTP entrypoint."""
 
+from datetime import date
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header
+from fastapi import Depends, FastAPI, Header, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth import Identity, JwksCache, JwksFetcher, TokenError, fetch_confirmed_email, verify_access_token
 from app.db import user_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
+from app.ledger import (
+    create_category,
+    create_transaction,
+    delete_transaction,
+    list_categories,
+    list_transactions,
+    update_category,
+    update_transaction,
+)
 from app.models import User
 from app.profile import apply_profile_patch, lock_state, profile_payload, provision_if_absent
 from app.settings import Settings, get_settings
@@ -122,6 +132,161 @@ def patch_me(body: ProfilePatch, identity: Identity = Depends(require_identity))
             savings_target_percent=body.savings_target_percent,
         )
         return profile_payload(user, currency_locked=lock_state(session))
+
+
+class CategoryBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=80)
+    kind: str
+    is_discretionary: bool
+
+
+class CategoryPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, max_length=80)
+    is_discretionary: bool | None = None
+    archived: bool | None = None
+
+
+class TransactionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: int
+    kind: str
+    amount_minor: int
+    occurred_on: date
+    note: str = ""
+    currency_code: str | None = None
+
+    @field_validator("amount_minor")
+    @classmethod
+    def amount_is_whole(cls, value: int) -> int:
+        if isinstance(value, bool):
+            raise ValueError("amount must be an integer")
+        return value
+
+
+class TransactionPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: int | None = None
+    kind: str | None = None
+    amount_minor: int | None = None
+    occurred_on: date | None = None
+    note: str | None = None
+    currency_code: str | None = None
+
+
+def _ready(identity: Identity) -> None:
+    _load_user(identity, get_settings())
+
+
+@app.get("/api/v1/categories")
+def read_categories(
+    include_archived: bool = False,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return {"categories": list_categories(session, include_archived=include_archived)}
+
+
+@app.post("/api/v1/categories")
+def post_category(body: CategoryBody, identity: Identity = Depends(require_identity)) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return create_category(
+            session,
+            user_id=identity.user_id,
+            name=body.name,
+            kind=body.kind,
+            is_discretionary=body.is_discretionary,
+        )
+
+
+@app.patch("/api/v1/categories/{category_id}")
+def patch_category(
+    category_id: int,
+    body: CategoryPatch,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return update_category(
+            session,
+            category_id,
+            name=body.name,
+            is_discretionary=body.is_discretionary,
+            archived=body.archived,
+        )
+
+
+@app.get("/api/v1/transactions")
+def read_transactions(
+    year: int,
+    month: int,
+    offset: int = 0,
+    limit: int = 50,
+    category_id: int | None = None,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return list_transactions(
+            session,
+            year=year,
+            month=month,
+            offset=offset,
+            limit=limit,
+            category_id=category_id,
+        )
+
+
+@app.post("/api/v1/transactions")
+def post_transaction(body: TransactionBody, identity: Identity = Depends(require_identity)) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return create_transaction(
+            session,
+            user_id=identity.user_id,
+            category_id=body.category_id,
+            kind=body.kind,
+            amount_minor=body.amount_minor,
+            occurred_on=body.occurred_on,
+            note=body.note,
+            currency_code=body.currency_code,
+        )
+
+
+@app.patch("/api/v1/transactions/{transaction_id}")
+def patch_transaction(
+    transaction_id: int,
+    body: TransactionPatch,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return update_transaction(
+            session,
+            transaction_id,
+            user_id=identity.user_id,
+            category_id=body.category_id,
+            kind=body.kind,
+            amount_minor=body.amount_minor,
+            occurred_on=body.occurred_on,
+            note=body.note,
+            currency_code=body.currency_code,
+        )
+
+
+@app.delete("/api/v1/transactions/{transaction_id}", status_code=204)
+def remove_transaction(transaction_id: int, identity: Identity = Depends(require_identity)) -> Response:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        delete_transaction(session, transaction_id)
+    return Response(status_code=204)
 
 
 def replace_jwks_fetcher(fetcher: JwksFetcher) -> None:
