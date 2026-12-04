@@ -33,6 +33,15 @@ async function send(token: string, path: string, method: string, body?: unknown)
   return fetch(new Request(request, { method }));
 }
 
+async function loadMonth(access: string, selectedMonth: string): Promise<{ categories: Category[]; transactions: Transaction[] }> {
+  const [year, monthNumber] = selectedMonth.split("-").map(Number);
+  const categoryResponse = await send(access, "/api/v1/categories", "GET");
+  const categoryBody = (await categoryResponse.json()) as { categories: Category[] };
+  const txResponse = await send(access, `/api/v1/transactions?year=${year}&month=${monthNumber}`, "GET");
+  const txBody = (await txResponse.json()) as { items: Transaction[] };
+  return { categories: categoryBody.categories, transactions: txBody.items };
+}
+
 export default function TransactionsPage() {
   const router = useRouter();
   const [token, setToken] = useState("");
@@ -47,36 +56,43 @@ export default function TransactionsPage() {
   const [discretionary, setDiscretionary] = useState(true);
   const [message, setMessage] = useState("");
 
-  async function load(access: string, selectedMonth: string) {
-    const [year, monthNumber] = selectedMonth.split("-").map(Number);
-    const categoryResponse = await send(access, "/api/v1/categories", "GET");
-    const categoryBody = (await categoryResponse.json()) as { categories: Category[] };
-    setCategories(categoryBody.categories);
-    if (categoryBody.categories[0] && categoryId === 0) {
-      setCategoryId(categoryBody.categories[0].id);
-    }
-    const txResponse = await send(access, `/api/v1/transactions?year=${year}&month=${monthNumber}`, "GET");
-    const txBody = (await txResponse.json()) as { items: Transaction[] };
-    setTransactions(txBody.items);
+  function showMonth(result: { categories: Category[]; transactions: Transaction[] }) {
+    setCategories(result.categories);
+    setCategoryId((current) => (current === 0 && result.categories[0] ? result.categories[0].id : current));
+    setTransactions(result.transactions);
   }
 
   useEffect(() => {
+    let cancelled = false;
     void createBrowserSupabase().auth.getSession().then(async ({ data }) => {
       const access = data.session?.access_token;
       if (!access) {
         router.replace("/login");
         return;
       }
-      setToken(access);
       const next = await readProfile(access);
       if (!next.currency_code) {
         router.replace("/app/onboarding");
         return;
       }
+      const result = await loadMonth(access, month);
+      if (cancelled) {
+        return;
+      }
+      setToken(access);
       setProfile(next);
-      await load(access, month);
+      setCategories(result.categories);
+      setCategoryId((current) => (current === 0 && result.categories[0] ? result.categories[0].id : current));
+      setTransactions(result.transactions);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [router, month]);
+
+  async function refresh() {
+    showMonth(await loadMonth(token, month));
+  }
 
   async function addTransaction(event: FormEvent) {
     event.preventDefault();
@@ -102,7 +118,7 @@ export default function TransactionsPage() {
     setAmount("");
     setNote("");
     setMessage("");
-    await load(token, month);
+    await refresh();
   }
 
   async function addCategory(event: FormEvent) {
@@ -118,7 +134,7 @@ export default function TransactionsPage() {
       return;
     }
     setCategoryName("");
-    await load(token, month);
+    await refresh();
   }
 
   async function renameCategory(id: number, name: string) {
@@ -129,12 +145,12 @@ export default function TransactionsPage() {
       return;
     }
     setMessage("");
-    await load(token, month);
+    await refresh();
   }
 
   async function archiveCategory(id: number) {
     await send(token, `/api/v1/categories/${id}`, "PATCH", { archived: true });
-    await load(token, month);
+    await refresh();
   }
 
   return (

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.auth import Identity, JwksCache, JwksFetcher, TokenError, fetch_confirmed_email, verify_access_token
+from app.budgets import delete_budget, list_budgets, upsert_budget
 from app.db import user_session
 from app.errors import ApiError, api_error_handler, validation_error_handler
 from app.ledger import (
@@ -30,7 +31,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list(),
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 app.add_exception_handler(ApiError, api_error_handler)
@@ -279,6 +280,62 @@ def patch_transaction(
             note=body.note,
             currency_code=body.currency_code,
         )
+
+
+class BudgetBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    category_id: int
+    year: int
+    month: int
+    amount_minor: int
+    currency_code: str | None = None
+
+    @field_validator("amount_minor")
+    @classmethod
+    def amount_is_whole(cls, value: int) -> int:
+        if isinstance(value, bool):
+            raise ValueError("amount must be an integer")
+        return value
+
+
+@app.get("/api/v1/budgets")
+def read_budgets(
+    year: int,
+    month: int,
+    identity: Identity = Depends(require_identity),
+) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return list_budgets(session, year=year, month=month)
+
+
+@app.put("/api/v1/budgets")
+def put_budget(body: BudgetBody, identity: Identity = Depends(require_identity)) -> dict[str, object]:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        return upsert_budget(
+            session,
+            user_id=identity.user_id,
+            category_id=body.category_id,
+            year=body.year,
+            month=body.month,
+            amount_minor=body.amount_minor,
+            currency_code=body.currency_code,
+        )
+
+
+@app.delete("/api/v1/budgets", status_code=204)
+def remove_budget(
+    category_id: int,
+    year: int,
+    month: int,
+    identity: Identity = Depends(require_identity),
+) -> Response:
+    _ready(identity)
+    with user_session(identity.user_id) as session:
+        delete_budget(session, category_id=category_id, year=year, month=month)
+    return Response(status_code=204)
 
 
 @app.delete("/api/v1/transactions/{transaction_id}", status_code=204)

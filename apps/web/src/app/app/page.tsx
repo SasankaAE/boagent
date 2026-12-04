@@ -40,9 +40,10 @@ export default function AppHomePage() {
       {profile ? <p>Signed in as {profile.email}. Currency {profile.currency_code}.</p> : <p>Loading…</p>}
       {message ? <p className="text-sm text-destructive">{message}</p> : null}
       <div className="flex gap-3">
-        <Button render={<Link href="/app/transactions" />}>Transactions</Button>
-        <Button variant="outline" render={<Link href="/app/settings" />}>Settings</Button>
-        <Button variant="outline" render={<Link href="/privacy" />}>Privacy policy</Button>
+        <Button nativeButton={false} render={<Link href="/app/transactions" />}>Transactions</Button>
+        <Button nativeButton={false} variant="outline" render={<Link href="/app/budgets" />}>Budgets</Button>
+        <Button nativeButton={false} variant="outline" render={<Link href="/app/settings" />}>Settings</Button>
+        <Button nativeButton={false} variant="outline" render={<Link href="/privacy" />}>Privacy policy</Button>
       </div>
     </main>
   );

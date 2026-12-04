@@ -12,9 +12,9 @@ export default function Home() {
         currency per person, with no conversion.
       </p>
       <div className="flex gap-3">
-        <Button render={<Link href="/signup" />}>Create an account</Button>
-        <Button variant="outline" render={<Link href="/login" />}>Log in</Button>
-        <Button variant="ghost" render={<Link href="/privacy" />}>Privacy policy</Button>
+        <Button nativeButton={false} render={<Link href="/signup" />}>Create an account</Button>
+        <Button nativeButton={false} variant="outline" render={<Link href="/login" />}>Log in</Button>
+        <Button nativeButton={false} variant="ghost" render={<Link href="/privacy" />}>Privacy policy</Button>
       </div>
     </main>
   );

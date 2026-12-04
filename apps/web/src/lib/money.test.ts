@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatAmount } from "./money";
+import { formatAmount, parseMinorUnits } from "./money";
 
 describe("formatAmount", () => {
   it("formats LKR and USD with two fraction digits", () => {
@@ -14,5 +14,18 @@ describe("formatAmount", () => {
 
   it("rejects a non-integer amount", () => {
     expect(() => formatAmount(1.5, "USD")).toThrow(/integer/);
+  });
+});
+
+describe("parseMinorUnits", () => {
+  it("reads whole minor units from a decimal string", () => {
+    expect(parseMinorUnits("10.50")).toBe(1050);
+    expect(parseMinorUnits("10.5")).toBe(1050);
+    expect(parseMinorUnits("0")).toBe(0);
+  });
+
+  it("rejects values that are not a scale-2 decimal", () => {
+    expect(parseMinorUnits("1.234")).toBeNull();
+    expect(parseMinorUnits("10.5.0")).toBeNull();
   });
 });
